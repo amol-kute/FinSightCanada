@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const isProduction = process.env.NODE_ENV === "production";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['better-sqlite3-multiple-ciphers'],
   turbopack: {
     root: __dirname,
   },
