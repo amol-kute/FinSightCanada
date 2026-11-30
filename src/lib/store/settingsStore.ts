@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { Currency, Settings } from "@/types";
 import { LLMProvider, DEFAULT_URLS } from "@/lib/llm/types";
 import { debugWarn } from '@/lib/utils/debug';
+import { createAppStateStorage, markAppStoreHydrated } from "./appStateStorage";
 
 /* ============================================================
    URL Validation for LLM Server Connections (Ollama, LM Studio)
@@ -194,6 +195,10 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "settings-storage",
+      storage: createJSONStorage(() => createAppStateStorage("settings-storage")),
+      skipHydration: true,
+      onRehydrateStorage: () => (_state, error) =>
+        markAppStoreHydrated("settings-storage", error),
       migrate: (persisted) => {
         // Migration from v0 (no llmProvider) to v1 (with llmProvider)
         const state = persisted as Record<string, unknown>;

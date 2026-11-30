@@ -22,7 +22,7 @@ Upload a PDF / CSV / Excel bank or credit card statement → AI extracts and cat
 | **Dashboard** | Pie charts, trend lines, income vs expense breakdowns |
 | **Chat** | Ask questions about your statement in natural language ("What was my highest expense?") |
 | **Budget** | Plan next month's budget based on spending patterns |
-| **Privacy** | Everything stays on your machine — no data leaves your browser + local LLM |
+| **Privacy** | Data stays local — encrypted SQLite by default, with a browser-storage option and local LLM |
 | **Multi-format** | PDF, CSV, XLS, XLSX supported |
 
 ---
@@ -325,6 +325,26 @@ src/
 
 ## Configuration
 
+### Encrypted SQLite storage
+
+Encrypted SQLite storage is the default. Set `STORAGE_MODE=browser` to opt out and use browser `localStorage` instead. The mode is read by the server at runtime; it is not baked into a `NEXT_PUBLIC_*` client variable, so changing modes does not require rebuilding. Restart the server and reload each browser after changing the setting.
+
+On first run, FinSight creates `./data/finsight.db` and a random 32-byte key at `./data/finsight.key` automatically, if neither a database nor a key exists. The key is created only when the database is new. If an existing database has no key file, startup fails rather than creating a replacement key that cannot decrypt it. `DB_PATH` and `DB_KEY_FILE` can override these paths; by default the key is stored beside the database. Database files, keys, and backups are kept in the app's `data` subdirectory by default. `.env.example` shows these defaults.
+
+The generated key is never printed. Restrict its file access to your Windows user with the `icacls` command printed on first run (run that command in Command Prompt), and back it up separately in a password manager. Losing the key makes the database and its backups unrecoverable. To create a key manually at a chosen path instead, use:
+
+```bash
+npm run db:keygen -- "C:\Users\you\AppData\Local\FinSight\finsight.key"
+```
+
+The database uses the library's SQLCipher-compatible cipher configuration; a normal SQLite tool cannot read it.
+
+Run the app with `npm run dev` or `npm start`. By default these scripts bind Next.js to `127.0.0.1`; do not launch `next dev` or `next start` directly, change the bind address, or expose the port through a firewall. **Login is not implemented. SQLite mode must remain loopback-only.** As a result, household devices on the LAN cannot access the app until authentication is added.
+
+Use `npm run db:backup` to create a timestamped, encrypted database snapshot under a `backups` folder next to `DB_PATH`. The backup is built from a consistent SQLite snapshot into a newly encrypted database file; it does not leave a plaintext backup intermediate.
+
+The Settings page can import this browser's localStorage-backed FinSight stores only when the server database is empty. Chat and insights remain in sessionStorage. Clearing data in SQLite mode deletes all shared server records after explicit confirmation.
+
 ### Optional: Monopoly Parser
 
 The optional [Monopoly CLI](https://github.com/benjamin-awd/monopoly) can parse supported bank and credit-card statement PDFs. Choose Monopoly or FinSight AI for each PDF in the Upload Statement dialog; FinSight AI remains the default, and unsupported statements fall back to it.
@@ -398,7 +418,7 @@ This is useful for:
 
 - **Framework:** Next.js 16 (React 19, App Router)
 - **UI:** shadcn/ui + Tailwind CSS v4
-- **State:** Zustand (persisted to localStorage / sessionStorage)
+- **State:** Zustand (encrypted SQLite by default; localStorage or sessionStorage where configured)
 - **Validation:** Zod (Runtime schema validation for API routes)
 - **Charts:** Chart.js + react-chartjs-2
 - **PDF:** pdfjs-dist (text extraction)
@@ -413,7 +433,7 @@ This is useful for:
 By default, PDF parsing happens in your browser and the LLM runs on your machine via Ollama or LM Studio. If you opt in to Monopoly, PDFs are sent to the machine running the local Next.js server for CLI processing. Nothing is sent to a cloud service unless you choose to host the app remotely.
 
 **Q: How is my data stored?**
-All data is stored locally in your browser's localStorage (unencrypted). This data never leaves your machine. On shared computers, use the "Clear All Data" button in Settings before leaving.
+By default, persisted app data is stored in an encrypted SQLite database under `./data` on the server machine. Set `STORAGE_MODE=browser` to store it in this browser's localStorage (unencrypted) instead. SQLite mode is loopback-only until login exists. On shared computers, use the "Clear All Data" button in Settings before leaving.
 
 **Q: Do I need an internet connection?**
 Only to install dependencies and download models. After that, everything works offline.
