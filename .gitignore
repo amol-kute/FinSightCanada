@@ -19,6 +19,14 @@
 
 # production
 /build
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.key
+*.keyfile
+*.dbkey
+*.db-key
 
 # misc
 .DS_Store

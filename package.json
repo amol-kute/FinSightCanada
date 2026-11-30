@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/next.mjs dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "node scripts/next.mjs start",
+    "lint": "eslint",
+    "db:keygen": "node scripts/generate-db-key.mjs",
+    "db:backup": "node --experimental-strip-types scripts/backup-db.mjs"
   },
   "dependencies": {
     "@radix-ui/react-checkbox": "^1.3.2",
