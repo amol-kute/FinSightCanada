@@ -43,6 +43,13 @@ export function isValidPersistedState(json: string): boolean {
   }
 }
 
+export function getStorageMode(): 'sqlite' | 'browser' {
+  const configuredMode = process.env.STORAGE_MODE;
+  if (!configuredMode || configuredMode === 'sqlite') return 'sqlite';
+  if (configuredMode === 'browser') return 'browser';
+  throw new Error('STORAGE_MODE must be either "sqlite" or "browser".');
+}
+
 export function isSqliteStorageEnabled(): boolean {
-  return process.env.STORAGE_MODE === 'sqlite';
+  return getStorageMode() === 'sqlite';
 }

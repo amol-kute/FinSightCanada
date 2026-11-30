@@ -2,17 +2,35 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 
 const command = process.argv[2];
-if (command !== 'dev' && command !== 'start') {
+const storageMode = process.env.STORAGE_MODE || 'sqlite';
+const nextOptions = process.argv.slice(3);
+const overridesHost = nextOptions.some(
+  (option) =>
+    option === '-H' ||
+    option === '--hostname' ||
+    option === '--host' ||
+    option.startsWith('--hostname=') ||
+    option.startsWith('--host='),
+);
+
+if (storageMode !== 'sqlite' && storageMode !== 'browser') {
+  console.error('STORAGE_MODE must be either "sqlite" or "browser".');
+  process.exitCode = 1;
+} else if (storageMode === 'sqlite' && overridesHost) {
+  console.error('SQLite mode must remain bound to 127.0.0.1; host overrides are not allowed.');
+  process.exitCode = 1;
+} else if (command !== 'dev' && command !== 'start') {
   console.error('Usage: node scripts/next.mjs <dev|start> [...next-options]');
   process.exitCode = 1;
 } else {
+  process.env.STORAGE_MODE = storageMode;
   const nextCli = path.resolve('node_modules/next/dist/bin/next');
   const args = [nextCli, command];
 
-  if (process.env.STORAGE_MODE === 'sqlite') {
+  if (storageMode === 'sqlite') {
     args.push('-H', '127.0.0.1');
   }
-  args.push(...process.argv.slice(3));
+  args.push(...nextOptions);
 
   const next = spawn(process.execPath, args, { stdio: 'inherit' });
   next.on('error', (error) => {

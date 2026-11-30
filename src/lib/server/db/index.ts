@@ -1,5 +1,12 @@
 import Database from 'better-sqlite3-multiple-ciphers';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 type SqliteDatabase = InstanceType<typeof Database>;
@@ -36,21 +43,31 @@ const globalForDatabase = globalThis as typeof globalThis & {
   finsightSqlite?: SqliteDatabase;
 };
 
-export function readDatabaseKey(): Buffer {
+export function getDatabasePath(): string {
+  return path.resolve(process.env.DB_PATH || './data/finsight.db');
+}
+
+export function getDatabaseKeyPath(): string {
   const configuredPath = process.env.DB_KEY_FILE;
-  if (!configuredPath) {
-    throw new Error('DB_KEY_FILE must point to a file containing a 32-byte database key.');
-  }
+  return path.resolve(
+    configuredPath || path.join(path.dirname(getDatabasePath()), 'finsight.key'),
+  );
+}
 
-  const keyPath = path.resolve(configuredPath);
-  let contents: Buffer;
-  try {
-    contents = readFileSync(keyPath);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'unknown filesystem error';
-    throw new Error(`Unable to read DB_KEY_FILE at "${keyPath}": ${reason}`);
-  }
+function hasErrorCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === code
+  );
+}
 
+function errorReason(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown filesystem error';
+}
+
+function parseDatabaseKey(contents: Buffer, keyPath: string): Buffer {
   if (contents.length === 32) {
     return contents;
   }
@@ -70,7 +87,72 @@ export function readDatabaseKey(): Buffer {
     }
   }
 
-  throw new Error(`DB_KEY_FILE at "${keyPath}" must contain exactly 32 random bytes, 64 hex characters, or their base64 encoding.`);
+  throw new Error(
+    `DB_KEY_FILE at "${keyPath}" must contain exactly 32 random bytes, 64 hex characters, or their base64 encoding.`,
+  );
+}
+
+function readKeyFile(keyPath: string): Buffer {
+  let contents: Buffer;
+  try {
+    contents = readFileSync(keyPath);
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      throw error;
+    }
+    throw new Error(`Unable to read DB_KEY_FILE at "${keyPath}": ${errorReason(error)}`);
+  }
+  return parseDatabaseKey(contents, keyPath);
+}
+
+export function readDatabaseKey(): Buffer {
+  const keyPath = getDatabaseKeyPath();
+  try {
+    return readKeyFile(keyPath);
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      throw error;
+    }
+  }
+
+  const databasePath = getDatabasePath();
+  let databaseExists = false;
+  try {
+    databaseExists = statSync(databasePath).size > 0;
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      throw new Error(
+        `Unable to inspect DB_PATH at "${databasePath}": ${errorReason(error)}`,
+      );
+    }
+  }
+
+  if (databaseExists) {
+    throw new Error(
+      `DB_KEY_FILE is missing at "${keyPath}" while the database exists at "${databasePath}". Refusing to generate a replacement key; restore the original key file or configure DB_KEY_FILE.`,
+    );
+  }
+
+  mkdirSync(path.dirname(keyPath), { recursive: true });
+  const key = randomBytes(32);
+  try {
+    writeFileSync(keyPath, key, { flag: 'wx', mode: 0o600 });
+    console.warn(`Generated a new encrypted database key at "${keyPath}".`);
+    console.warn('In Command Prompt, restrict access to your Windows user with:');
+    console.warn(
+      `icacls "${keyPath}" /inheritance:r /grant:r "%USERNAME%:(F)"`,
+    );
+    console.warn('Back up this key separately in a password manager.');
+    return key;
+  } catch (error) {
+    key.fill(0);
+    if (hasErrorCode(error, 'EEXIST')) {
+      return readKeyFile(keyPath);
+    }
+    throw new Error(
+      `Unable to create DB_KEY_FILE at "${keyPath}": ${errorReason(error)}`,
+    );
+  }
 }
 
 export function runMigrations(db: SqliteDatabase): void {
@@ -163,7 +245,7 @@ export function getDatabase(): SqliteDatabase {
 
   const key = readDatabaseKey();
   try {
-    const databasePath = path.resolve(process.env.DB_PATH || './data/finsight.db');
+    const databasePath = getDatabasePath();
     const db = openEncryptedDatabase(databasePath, key);
     globalForDatabase.finsightSqlite = db;
     return db;
