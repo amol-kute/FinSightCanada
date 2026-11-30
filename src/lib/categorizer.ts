@@ -1,9 +1,10 @@
 import { Category, CategoryType, TransactionType } from "@/models";
+import type { CategoryDefinition } from "@/lib/classification/types";
 
 export function categorizeTransaction(
   description: string,
   amount: number,
-  categories: Category[],
+  categories: CategoryDefinition[],
   transactionType?: TransactionType,
 ): string {
   const lowerDesc = description.toLowerCase();

@@ -1,6 +1,14 @@
 import { categorizeTransaction } from "@/lib/categorizer";
-import { DEFAULT_CATEGORIES } from "./categories";
 import { debugError } from '@/lib/utils/debug';
+import {
+  getActiveCategories,
+  getActiveSubtypes,
+  getActiveTypes,
+} from "@/lib/store/categoryStore";
+import type {
+  CategoryDefinition,
+  ClassificationListItem,
+} from "@/lib/classification/types";
 import {
   CategorizationProgress,
   CategorizationResult,
@@ -24,12 +32,13 @@ export function shouldSkipAICategorization(
 }
 
 export function categorizeByKeywords(
-  transaction: Pick<CategorizationTransactionInput, "description" | "amount" | "type">
+  transaction: Pick<CategorizationTransactionInput, "description" | "amount" | "type">,
+  categories: CategoryDefinition[] = getActiveCategories(),
 ): string {
   return categorizeTransaction(
     transaction.description,
     transaction.amount,
-    DEFAULT_CATEGORIES,
+    categories,
     toTransactionType(transaction.type)
   );
 }
@@ -38,6 +47,9 @@ export interface CategorizationCoreOptions {
   generate: (prompt: string) => Promise<string>;
   onProgress?: (progress: CategorizationProgress) => void;
   batchSize?: number;
+  categories?: CategoryDefinition[];
+  subtypes?: ClassificationListItem[];
+  types?: ClassificationListItem[];
 }
 
 export function batchTransactions<T>(
@@ -67,6 +79,9 @@ export async function runCategorizationCore(
     return [];
   }
 
+  const categories = options.categories ?? getActiveCategories();
+  const subtypes = options.subtypes ?? getActiveSubtypes();
+  const types = options.types ?? getActiveTypes();
   const allResults: CategorizationResult[] = [];
   const batches = batchTransactions(
     categorizableTransactions,
@@ -82,11 +97,11 @@ export async function runCategorizationCore(
       current: batch.length,
     });
 
-    const prompt = buildCategorizationPrompt(batch);
+    const prompt = buildCategorizationPrompt(batch, categories, types, subtypes);
 
     try {
       const response = await options.generate(prompt);
-      const parsedResults = parseCategorizationResponse(response);
+      const parsedResults = parseCategorizationResponse(response, categories);
 
       for (const transaction of batch) {
         const result = parsedResults.find((candidate) => candidate.id === transaction.id);
@@ -97,18 +112,21 @@ export async function runCategorizationCore(
         } else {
           allResults.push({
             id: transaction.id,
-            category: categorizeByKeywords(transaction),
+            category: categorizeByKeywords(transaction, categories),
             confidence: 0.3,
             source: "keyword",
           });
         }
       }
     } catch (error) {
-      debugError('Categorizer', `Batch ${index + 1} failed:`, error);
+      debugError(
+        'Categorizer',
+        `Batch ${index + 1} failed; using keyword fallback (${error instanceof Error ? error.name : "unknown error"}).`,
+      );
       for (const transaction of batch) {
         allResults.push({
           id: transaction.id,
-          category: categorizeByKeywords(transaction),
+          category: categorizeByKeywords(transaction, categories),
           confidence: 0.3,
           source: "keyword",
         });

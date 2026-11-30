@@ -152,7 +152,21 @@ Category.register(new Category("other", "Other", CategoryType.Excluded,
  * Default categories for transaction classification.
  * Each category has keywords for fallback matching when LLM is unavailable.
  */
-export const DEFAULT_CATEGORIES: Category[] = Category.getAll();
+export const DEFAULT_CATEGORIES: Category[] = Category.getAll().map(
+  (category, order) =>
+    new Category(
+      category.id,
+      category.name === "Other" ? "Uncategorized" : category.name,
+      category.type,
+      category.keywords,
+      category.icon,
+      category.color,
+      order,
+      false,
+    ),
+);
+
+Category.replaceAll(DEFAULT_CATEGORIES);
 
 /**
  * Get a category by its ID.
@@ -165,7 +179,7 @@ export function getCategoryById(id: string): Category | undefined {
  * Get all category IDs.
  */
 export function getCategoryIds(): string[] {
-  return DEFAULT_CATEGORIES.map((c) => c.id);
+  return Category.getAll().filter((category) => !category.archived).map((c) => c.id);
 }
 
 /**

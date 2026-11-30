@@ -19,8 +19,13 @@ import { getServerClient } from "@/lib/llm/index";
 import { LLMProvider } from "@/lib/llm/types";
 import { validateLlmServerUrl } from "@/lib/store/settingsStore";
 import { checkRateLimit, getClientIdentifier, STRICT_RATE_LIMIT } from "@/lib/middleware/rateLimit";
-import { debugLog, debugSensitive, debugError, debugWarn } from "@/lib/utils/debug";
+import { debugLog, debugError, debugWarn } from "@/lib/utils/debug";
 import { runCategorizationCore } from "@/lib/categorization/core";
+import { DEFAULT_CATEGORIES } from "@/lib/categorization/categories";
+import {
+  DEFAULT_SUBTYPES,
+  DEFAULT_TRANSACTION_TYPES,
+} from "@/lib/classification/defaults";
 import { normalizeTransactionTypeStrict } from '@/models/TransactionType';
 import { CategorizeRequestSchema, CategorizeResponseSchema } from '@/lib/validation/llmApiSchemas';
 import { fromZodError } from 'zod-validation-error';
@@ -61,6 +66,9 @@ export async function POST(request: NextRequest) {
     }
 
     const { transactions, provider, baseUrl, model } = parseResult.data;
+    const categories = parseResult.data.categories ?? DEFAULT_CATEGORIES;
+    const types = parseResult.data.types ?? DEFAULT_TRANSACTION_TYPES;
+    const subtypes = parseResult.data.subtypes ?? DEFAULT_SUBTYPES;
 
     debugLog(`[Categorize] Request received:`, {
       transactionCount: transactions?.length || 0,
@@ -72,7 +80,7 @@ export async function POST(request: NextRequest) {
     
     // Normalize transactions with validation
     const normalizedTransactions: CategorizationTransactionInput[] = [];
-    const rejectedTransactions: Array<{ txn: unknown; reason: string }> = [];
+    let rejectedTransactionCount = 0;
 
     for (const txn of transactions) {
       try {
@@ -86,20 +94,16 @@ export async function POST(request: NextRequest) {
           transactionSubType: txn.transactionSubType as TransactionSubType | undefined,
           categoryId: txn.categoryId,
         });
-      } catch (error) {
-        rejectedTransactions.push({
-          txn,
-          reason: error instanceof Error ? error.message : "Unknown error",
-        });
+      } catch {
+        rejectedTransactionCount += 1;
       }
     }
 
     // Log rejected transactions
-    if (rejectedTransactions.length > 0) {
+    if (rejectedTransactionCount > 0) {
       debugWarn(
         'Categorize',
-        `Rejected ${rejectedTransactions.length}/${transactions.length} transactions with invalid types:`,
-        rejectedTransactions
+        `Rejected ${rejectedTransactionCount}/${transactions.length} transactions with invalid types.`,
       );
     }
 
@@ -138,11 +142,11 @@ export async function POST(request: NextRequest) {
       normalizedTransactions,
       {
         generate: async (prompt) => {
-          debugSensitive("Categorize Prompt", prompt);
-          const response = await client.generate(llmUrl, selectedModel!, prompt);
-          debugSensitive("Categorize Response", response);
-          return response;
+          return client.generate(llmUrl, selectedModel!, prompt);
         },
+        categories,
+        types,
+        subtypes,
       }
     );
 
@@ -166,7 +170,10 @@ export async function POST(request: NextRequest) {
       }
     );
   } catch (error) {
-    debugError("[Categorize] Error:", error);
+    debugError(
+      "[Categorize] Request failed:",
+      error instanceof Error ? error.name : "Unknown error",
+    );
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Categorization failed" },
       { status: 500 }

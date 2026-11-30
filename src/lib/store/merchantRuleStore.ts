@@ -19,6 +19,7 @@ interface MerchantRuleStoreState {
     direction: MerchantRuleMatchInput["direction"],
     sourceType: MerchantRuleMatchInput["sourceType"]
   ) => void;
+  reassignCategory: (fromId: string, toId: string) => void;
   listRules: () => MerchantRule[];
 }
 
@@ -93,6 +94,12 @@ export const useMerchantRuleStore = create<MerchantRuleStoreState>()(
               : rule
           ),
         })),
+      reassignCategory: (fromId, toId) =>
+        set((state) => ({
+          rules: state.rules.map((rule) =>
+            rule.categoryId === fromId ? { ...rule, categoryId: toId } : rule
+          ),
+        })),
       listRules: () => get().rules,
     }),
     {
@@ -117,5 +124,7 @@ export const merchantRuleRepository = {
     direction: MerchantRuleMatchInput["direction"],
     sourceType: MerchantRuleMatchInput["sourceType"]
   ) => useMerchantRuleStore.getState().markAmbiguous(merchantKey, direction, sourceType),
+  reassignCategory: (fromId: string, toId: string) =>
+    useMerchantRuleStore.getState().reassignCategory(fromId, toId),
   listRules: () => useMerchantRuleStore.getState().listRules(),
 };

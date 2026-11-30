@@ -25,8 +25,6 @@ import { validateCCSummary, validateBankSummary, validateTransactions } from '..
 import { debugLog, debugWarn } from '@/lib/utils/debug';
 import type { ExtractedTransaction } from '@/types/extractedTransaction';
 import type { FinalOutput } from '../verification/mergeEngine';
-import type { CCSummary, BankSummary } from './extractSummary';
-import type { TransactionsOutput } from './extractTransactions';
 import type { RewardsOutput } from './extractRewards';
 import {
   createTransactionChunkPlan,
@@ -124,17 +122,6 @@ async function processCreditCard(normalizedText: string, signal?: AbortSignal): 
         stage: 'cc_summary',
         maxTokens: 2048,
         signal,
-        onValidationFailure: (parsed) => {
-        const s = parsed as CCSummary;
-        debugLog('cc_summary', 'Validation failed. LLM returned:', {
-          statementDate: s?.statementDate,
-          paymentDueDate: s?.paymentDueDate,
-          totalDue: s?.totalDue,
-          previousBalance: s?.previousBalance,
-          purchasesAndCharges: s?.purchasesAndCharges,
-          paymentsReceived: s?.paymentsReceived,
-        });
-      }
     }
   );
 
@@ -201,14 +188,6 @@ async function processBank(normalizedText: string, signal?: AbortSignal): Promis
         stage: 'bank_summary',
         maxTokens: 2048,
         signal,
-        onValidationFailure: (parsed) => {
-        const s = parsed as BankSummary;
-        debugLog('bank_summary', 'Validation failed. LLM returned:', {
-          statementDate: s?.statementDate,
-          openingBalance: s?.openingBalance,
-          closingBalance: s?.closingBalance,
-        });
-      }
     }
   );
 
@@ -259,12 +238,6 @@ async function runTransactionExtraction(
         stage,
         maxTokens: 12288,
         signal,
-        onValidationFailure: (parsed) => {
-          const t = parsed as TransactionsOutput;
-          debugLog(stage, `Validation failed. LLM returned:`, {
-            transactionCount: t?.transactions?.length,
-          });
-        }
       }
     );
   }
@@ -282,12 +255,6 @@ async function runTransactionExtraction(
         stage,
         maxTokens: 12288,
         signal,
-        onValidationFailure: (parsed) => {
-          const t = parsed as TransactionsOutput;
-          debugLog(stage, `Validation failed. LLM returned:`, {
-            transactionCount: t?.transactions?.length,
-          });
-        }
       }
     );
   }
@@ -317,12 +284,6 @@ async function runTransactionExtraction(
         stage,
         maxTokens: 12288,
         signal,
-        onValidationFailure: (parsed) => {
-          const t = parsed as TransactionsOutput;
-          debugLog(stage, `chunk ${chunk.index + 1}/${chunk.totalChunks} Validation failed. LLM returned:`, {
-            transactionCount: t?.transactions?.length,
-          });
-        }
       }
     );
 
@@ -374,11 +335,10 @@ async function runTransactionExtraction(
     extractedBeforeDedupe: allTransactions.length,
     extractedAfterDedupe: mergedTransactions.transactions.length,
     duplicatesRemoved: mergedTransactions.duplicatesRemoved,
-    diagnostics,
   });
 
   if (transactionErrors.length > 0) {
-    debugWarn(stage, 'Some chunks failed during transaction extraction', transactionErrors);
+    debugWarn(stage, `Some chunks failed during transaction extraction: ${transactionErrors.length}`);
   }
 
   const hasUsableData = mergedValidation.data !== null && mergedValidation.data.transactions.length > 0;

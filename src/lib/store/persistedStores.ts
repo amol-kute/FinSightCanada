@@ -15,12 +15,11 @@ export function rehydratePersistedStores(): void {
   useOnboardingStore.persist.rehydrate();
   useRecurringStore.persist.rehydrate();
   useSettingsStore.persist.rehydrate();
-  useTransactionStore.persist.rehydrate();
 }
 
 export function resetPersistedStores(): void {
   useBudgetStore.setState({ budgets: [], currentBudget: null });
-  useCategoryStore.setState({ categories: [] });
+  useCategoryStore.getState().resetToDefaults();
   useCreditCardStore.setState({ statements: [], isParsing: false });
   useMerchantRuleStore.setState({ rules: [] });
   useOnboardingStore.setState({

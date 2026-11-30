@@ -16,6 +16,7 @@ import {
   Upload,
   ChevronLeft,
   ChevronRight,
+  Tags,
 } from 'lucide-react';
 import { useUpload } from './UploadContext';
 import { checkLLMConnection, subscribeToLLMConnection } from '@/lib/store/llmConnectionStore';
@@ -31,6 +32,7 @@ const navItems = [
 ];
 
 const bottomItems = [
+  { href: '/categories-rules', label: 'Categories & Rules', icon: Tags },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 

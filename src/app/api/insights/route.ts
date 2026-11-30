@@ -3,7 +3,7 @@ import { getServerClient } from '@/lib/llm/index';
 import { LLMProvider } from '@/lib/llm/types';
 import { validateLlmServerUrl } from '@/lib/store/settingsStore';
 import { checkRateLimit, getClientIdentifier, STRICT_RATE_LIMIT } from '@/lib/middleware/rateLimit';
-import { debugLog, debugSensitive, debugError, debugWarn } from '@/lib/utils/debug';
+import { debugLog, debugError, debugWarn } from '@/lib/utils/debug';
 import { TransactionAnalytics } from '@/lib/insights/types';
 import { buildInsightsPrompt, parseInsightsResponse } from '@/lib/insights/prompts';
 import { InsightsRequestSchema, InsightsResponseSchema } from '@/lib/validation/llmApiSchemas';
@@ -62,7 +62,6 @@ export async function POST(request: NextRequest) {
 
     // Build the prompt with user's currency
     const prompt = buildInsightsPrompt(analytics as TransactionAnalytics, currency);
-    debugSensitive('Insights Prompt', prompt);
 
     // Get the server-side client
     const llmProvider = (provider as LLMProvider) || 'ollama';
@@ -109,7 +108,6 @@ export async function POST(request: NextRequest) {
     });
 
     debugLog(`[Insights] Response received (${response.length} chars)`);
-    debugSensitive('Insights Response', response);
 
     // Parse the response
     const parsed = parseInsightsResponse(response);
@@ -133,7 +131,10 @@ export async function POST(request: NextRequest) {
       }
     );
   } catch (error) {
-    debugError('[Insights] Error:', error);
+    debugError(
+      '[Insights] Request failed:',
+      error instanceof Error ? error.name : 'Unknown error',
+    );
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to generate insights' },
       { status: 500 }

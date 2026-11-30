@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { Transaction, Category, TransactionJSON, CategorizedBy } from '@/types';
+import { TransactionType } from '@/models/TransactionType';
 import { useSettingsStore } from './settingsStore';
 import { deduplicateTransactions } from '@/lib/transactionUtils';
 import { merchantRuleRepository } from './merchantRuleStore';
@@ -60,6 +61,11 @@ interface TransactionStore {
   setSelectedIds: (ids: string[]) => void;
   // Category actions
   updateCategory: (id: string, categoryId: string, categorizedBy?: CategorizedBy) => void;
+  reassignClassification: (
+    list: 'categories' | 'subtypes' | 'types',
+    fromId: string,
+    toId: string,
+  ) => void;
   getTransactionsNeedingReview: () => Transaction[];
   // Background categorization
   startBackgroundCategorization: () => void;
@@ -235,6 +241,30 @@ export const useTransactionStore = create<TransactionStore>()(
         }
       },
 
+      reassignClassification: (list, fromId, toId) =>
+        set((state) => ({
+          transactions: state.transactions.map((transaction) => {
+            if (
+              (list === 'categories' && transaction.category.id !== fromId) ||
+              (list === 'subtypes' && transaction.transactionSubType !== fromId) ||
+              (list === 'types' && transaction.type !== fromId)
+            ) {
+              return transaction;
+            }
+
+            const updates = list === 'categories'
+              ? { category: toId }
+              : list === 'subtypes'
+                ? { transactionSubType: toId }
+                : { type: toId === 'credit' ? TransactionType.Credit : TransactionType.Debit };
+
+            return Transaction.fromJSON({
+              ...transaction.toJSON(),
+              ...updates,
+            });
+          }),
+        })),
+
       getTransactionsNeedingReview: () => {
         return get().transactions.filter((txn) => txn.needsReview === true);
       },
@@ -294,7 +324,10 @@ export const useTransactionStore = create<TransactionStore>()(
             // Clear progress after 3 seconds
             setTimeout(() => set({ categorizeProgress: '' }), 3000);
           } catch (error) {
-            debugError('BackgroundCategorization', error);
+            debugError(
+              'BackgroundCategorization',
+              error instanceof Error ? error.name : 'Unknown error',
+            );
             set({
               isCategorizing: false,
               categorizeProgress: 'Categorization failed'

@@ -1,6 +1,5 @@
 import { parse, isValid, format } from "date-fns"
 import { Transaction } from '@/models/Transaction';
-import { debugLog } from '@/lib/utils/debug';
 import type { CCSummary, BankSummary } from '@/lib/parsers/extractSummary';
 
 //
@@ -269,31 +268,9 @@ function verifyCCStatementTotals(
   const expectedTotalDue = meta.totalDue ?? 0
   const difference = Math.abs(computedTotalDue - expectedTotalDue)
 
-  // Log sub-type breakdown for debugging
-  const subtypeBreakdown = {
-    purchases: transactions.filter(t => t.transactionSubType === 'purchase').reduce((s, t) => s + t.amount, 0),
-    payments: transactions.filter(t => t.transactionSubType === 'bill_payment').reduce((s, t) => s + t.amount, 0),
-    refunds: transactions.filter(t => t.transactionSubType === 'refund').reduce((s, t) => s + t.amount, 0),
-    cashback: transactions.filter(t => t.transactionSubType === 'cashback').reduce((s, t) => s + t.amount, 0),
-    fees: transactions.filter(t => t.transactionSubType === 'fee').reduce((s, t) => s + t.amount, 0),
-    interest: transactions.filter(t => t.transactionSubType === 'interest').reduce((s, t) => s + t.amount, 0),
-  }
-  debugLog('[CC Verification] Sub-type breakdown:', subtypeBreakdown)
-  debugLog('[CC Verification] Base totals:', { totalDebits, totalCredits, computedTotalDue, expectedTotalDue, difference })
-
   const formula = meta.previousBalance !== undefined
     ? `₹${meta.previousBalance.toFixed(2)} (Previous) + ₹${totalDebits.toFixed(2)} (Debits) - ₹${totalCredits.toFixed(2)} (Credits) = ₹${computedTotalDue.toFixed(2)}`
     : 'Previous balance not available'
-
-  debugLog('[CC Verification] Statement Totals:', {
-    previousBalance: meta.previousBalance,
-    totalDebits,
-    totalCredits,
-    computedTotalDue,
-    expectedTotalDue,
-    difference,
-    passed: difference <= AMOUNT_TOLERANCE,
-  });
 
   return {
     passed: difference <= AMOUNT_TOLERANCE,
@@ -335,22 +312,6 @@ function verifyCCTransactionSums(
   const feesMatch = (meta.interestCharged !== undefined || meta.lateFee !== undefined)
     ? Math.abs(totalFees - ((meta.interestCharged ?? 0) + (meta.lateFee ?? 0))) < CATEGORIZATION_TOLERANCE
     : true
-
-  // Log verification details
-  debugLog('[CC Verification] Transaction Sums:', {
-    totalPurchases,
-    totalPayments,
-    totalFees,
-    totalDebits,
-    totalCredits,
-    statementPurchases: meta.purchasesAndCharges,
-    statementPayments: meta.paymentsReceived,
-    statementFees: (meta.interestCharged ?? 0) + (meta.lateFee ?? 0),
-    purchasesMatch,
-    paymentsMatch,
-    feesMatch,
-    passed: purchasesMatch && paymentsMatch && feesMatch,
-  });
 
   return {
     passed: purchasesMatch && paymentsMatch && feesMatch,

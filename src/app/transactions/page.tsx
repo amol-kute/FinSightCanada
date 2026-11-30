@@ -41,8 +41,8 @@ import { format } from "date-fns";
 import { formatCurrency } from "@/lib/currencyFormatter";
 import { getCategoryDisplay } from "@/components/transactions/CategoryBadge";
 import { InlineCategoryEditor } from "@/components/transactions/InlineCategoryEditor";
-import { DEFAULT_CATEGORIES } from "@/lib/categorization/categories";
 import { Category } from "@/models";
+import { useCategoryStore } from "@/lib/store/categoryStore";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ANOMALY_LABELS } from "@/lib/anomaly";
@@ -51,6 +51,12 @@ import { CategorizedBy } from "@/types";
 function TransactionsPageContent() {
   const searchParams = useSearchParams();
   const transactions = useTransactionStore((state) => state.transactions);
+  const categories = useCategoryStore((state) => state.categories);
+  const types = useCategoryStore((state) => state.types);
+  const activeCategories = useMemo(
+    () => categories.filter((category) => !category.archived).sort((a, b) => a.order - b.order),
+    [categories],
+  );
   const selectedIds = useTransactionStore((state) => state.selectedIds);
   const toggleSelection = useTransactionStore((state) => state.toggleSelection);
   const clearSelection = useTransactionStore((state) => state.clearSelection);
@@ -268,7 +274,7 @@ function TransactionsPageContent() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              {DEFAULT_CATEGORIES.map((cat) => {
+              {activeCategories.map((cat) => {
                 const display = getCategoryDisplay(cat.id);
                 const IconComponent = display.icon;
                 return (
@@ -545,7 +551,9 @@ function TransactionsPageContent() {
                           transaction.isExcluded && "text-muted-foreground"
                         )}
                       >
-                        {transaction.isCredit ? "Credit" : "Debit"}
+                        <span style={{ color: types.find((type) => type.id === transaction.type)?.color }}>
+                          {types.find((type) => type.id === transaction.type)?.name ?? transaction.type}
+                        </span>
                       </span>
                     </TableCell>
 

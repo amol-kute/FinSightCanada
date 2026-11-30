@@ -10,6 +10,7 @@ import type { TransactionsOutput } from '../parsers/extractTransactions';
 import { ExtractedTransaction } from '@/types/extractedTransaction';
 import { Transaction } from '@/models/Transaction';
 import { debugLog } from '@/lib/utils/debug';
+import { getActiveSubtypes, getActiveTypes } from '@/lib/store/categoryStore';
 
 // Accept multiple date formats:
 // YYYY-MM-DD, YYYY/MM/DD (ISO, international)
@@ -277,6 +278,8 @@ export function validateTransactions(data: unknown): ValidationResult<Transactio
   const errors: string[] = [];
   const warnings: string[] = [];
   const validTxns: Transaction[] = [];
+  const validTypes = new Set(getActiveTypes().map((type) => type.id));
+  const validSubtypes = new Set(getActiveSubtypes().map((subtype) => subtype.id));
 
   // Noise row patterns to reject - must match ENTIRE description exactly
   const NOISE_ROW_PATTERNS = [
@@ -308,7 +311,7 @@ export function validateTransactions(data: unknown): ValidationResult<Transactio
     const parsed = parseDate(tx.date);
     if (parsed === null) {
       // Don't reject - just warn. LLM date formats can vary.
-      warnings.push(`Transaction[${i}]: date "${tx.date}" format not recognized`);
+      warnings.push(`Transaction[${i}]: date format not recognized`);
     }
 
     // Amount check
@@ -318,13 +321,27 @@ export function validateTransactions(data: unknown): ValidationResult<Transactio
     }
 
     if (tx.amount <= 0) {
-      errors.push(`Transaction[${i}]: amount must be > 0, got ${tx.amount}`);
+      errors.push(`Transaction[${i}]: amount must be greater than zero`);
+      continue;
+    }
+
+    if (typeof tx.type !== 'string' || !validTypes.has(tx.type)) {
+      errors.push(`Transaction[${i}]: type is not in the configured type list`);
+      continue;
+    }
+
+    if (
+      tx.transactionSubType !== undefined &&
+      tx.transactionSubType !== null &&
+      (typeof tx.transactionSubType !== 'string' || !validSubtypes.has(tx.transactionSubType))
+    ) {
+      errors.push(`Transaction[${i}]: subtype is not in the configured subtype list`);
       continue;
     }
 
     // Noise row rejection - only reject if description EXACTLY matches pattern
     if (tx.description && NOISE_ROW_PATTERNS.some(p => p.test(tx.description!.trim()))) {
-      warnings.push(`Transaction[${i}]: "${tx.description}" looks like a balance/total row — skipped`);
+      warnings.push(`Transaction[${i}]: a balance or total row was skipped`);
       continue;
     }
 
@@ -333,17 +350,6 @@ export function validateTransactions(data: unknown): ValidationResult<Transactio
 
   // DEBUG: Log validation results
   debugLog("ValidationEngine", `Transactions from LLM → ${validTxns.length} valid (${errors.length} errors, ${warnings.length} warnings)`);
-
-  // Additional debugging for better visibility into parsing process
-  if (errors.length > 0 || warnings.length > 0) {
-    debugLog('validation', `Validation Summary - Errors: ${errors.length}, Warnings: ${warnings.length}`);
-    if (errors.length > 0) {
-      debugLog('validation', 'Errors:', errors);
-    }
-    if (warnings.length > 0) {
-      debugLog('validation', 'Warnings:', warnings);
-    }
-  }
 
   return {
     valid: errors.length === 0,

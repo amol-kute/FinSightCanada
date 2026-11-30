@@ -35,8 +35,7 @@ export function InsightsPanel() {
     setGenerating(true);
 
     try {
-      //console.log('[InsightsPanel] Starting generation with', transactions.length, 'transactions');
-      debugLog("InsightsPanel", "Starting insight generation with transaction count", transactions.length," transactions:", transactions);
+      debugLog("InsightsPanel", "Starting insight generation", transactions.length);
 
       // Call server-side API
       const response = await fetch('/api/insights', {
@@ -73,12 +72,14 @@ export function InsightsPanel() {
         category: insight.category,
       }));
 
-      //console.log('[InsightsPanel] Generated', insightsWithIds.length, 'insights');
-      debugLog("InsightsPanel", "Generated insights:", insightsWithIds);
+      debugLog("InsightsPanel", "Generated insights", insightsWithIds.length);
       setInsights(insightsWithIds);
     } catch (err) {
-      //console.error('[InsightsPanel]', err);
-      debugLog("InsightsPanel", "Error generating insights:", err);
+      debugLog(
+        "InsightsPanel",
+        "Error generating insights",
+        err instanceof Error ? err.name : "Unknown error",
+      );
       setError(
         err instanceof Error
           ? err.message

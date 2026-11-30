@@ -84,13 +84,11 @@ function deduplicateTransactions(transactions: Transaction[]): {
 
   // Log potential duplicates for debugging
   if (potentialDuplicates.length > 0) {
-    debugLog('mergeEngine', 'Found potential duplicates (keeping all transactions):');
-    potentialDuplicates.forEach(({ tx, matchedWith }, idx) => {
-      debugLog('mergeEngine', `  Potential Duplicate ${idx + 1}:`);
-      debugLog('mergeEngine', `    Tx1: ${tx.date} | ${tx.description} | ₹${tx.amount} | ${tx.type}`);
-      debugLog('mergeEngine', `    Tx2: ${matchedWith.date} | ${matchedWith.description} | ₹${matchedWith.amount} | ${matchedWith.type}`);
-      debugLog('mergeEngine', `    Similarity: ${compareTwoStrings(tx.description.toLowerCase(), matchedWith.description.toLowerCase()).toFixed(2)}`);
-    });
+    debugLog(
+      'mergeEngine',
+      'Potential duplicate transactions detected',
+      potentialDuplicates.length,
+    );
   }
 
   // Return all transactions - no longer removing any

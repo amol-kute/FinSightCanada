@@ -39,7 +39,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
-import { debugLog, debugWarn, debugError } from "@/lib/utils/debug";
+import { debugLog, debugError } from "@/lib/utils/debug";
 
 const MAX_PASSWORD_ATTEMPTS = 3;
 
@@ -150,14 +150,9 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
     if (parsed.failedChunks && parsed.failedChunks.length > 0) {
       toast.warning(`${parsed.failedChunks.length} sections could not be parsed`, {
         description: "Some transactions are missing from your statement. " +
-          "Try re-uploading with a different AI model, or check the browser console for details.",
+          "Try re-uploading with a different AI model.",
         duration: 10000,
       });
-      debugWarn(
-        'parser',
-        `${parsed.failedChunks.length} chunks failed to parse. Transactions from these sections are missing:`,
-        parsed.failedChunks
-      );
     }
 
     // Save verification report if available
@@ -353,7 +348,7 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
           // ========== FIX (2026-03-16) END ==========
         } else {
           // Other error
-          debugLog('[FileProcessor][PDF Parsing] "other" error:', err);
+          debugLog('[FileProcessor][PDF Parsing] Non-password parsing error.');
           throw err;
         }
       }
@@ -384,7 +379,7 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
         // Apply categories to transactions
         parsed.transactions = categorizer.applyCategorizationResults(parsed.transactions, categories);
       } catch (e) {
-        debugError('FileProcessor', 'Categorization failed:', e);
+        debugError('FileProcessor', 'Categorization failed:', e instanceof Error ? e.name : 'Unknown error');
         // Continue without categories - keyword fallback already applied by parser
       }
       if (wasCancelledRef.current || abortController.signal.aborted) {
@@ -419,7 +414,7 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
         // Apply categories to transactions
         parsed.transactions = categorizer.applyCategorizationResults(parsed.transactions, categories);
       } catch (e) {
-        debugError('FileProcessor', 'Categorization failed:', e);
+        debugError('FileProcessor', 'Categorization failed:', e instanceof Error ? e.name : 'Unknown error');
         // Continue without categories - keyword fallback already applied by parser
       }
       if (wasCancelledRef.current || abortController.signal.aborted) {
@@ -514,9 +509,9 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
           setPasswordDialogOpen(true);
         }
       } else {
-        debugLog('[FileProcessor][PasswordSubmit] "other" error:', err);
+        debugLog('[FileProcessor][PasswordSubmit] Non-password parsing error.');
         // Other error
-        debugLog('[FileProcessor][PasswordSubmit] Non-password error occurred. Clearing pending file and password state. Error:', err, 'pendingFile:', pendingFile.name, 'passwordAttempts:', passwordAttempts);
+        debugLog('[FileProcessor][PasswordSubmit] Clearing state after a non-password parsing error.');
         setPendingFile(null);
         setPasswordAttempts(0);
         setPendingTypeFile(null);
@@ -697,7 +692,7 @@ export function FileProcessor({ onSuccess, onProcessingChange }: FileProcessorPr
         // Log processing time even on error
         if (processingStartTime.current > 0) {
           const elapsed = ((Date.now() - processingStartTime.current) / 1000).toFixed(2);
-          debugLog(`[FileProcessor] Processing failed after ${elapsed}s: ${errorMessage}`);
+          debugLog(`[FileProcessor] Processing failed after ${elapsed}s.`);
           processingStartTime.current = 0;
         }
       }

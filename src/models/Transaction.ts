@@ -9,15 +9,7 @@ import { Currency } from '@/types';
 import { ExtractedTransaction } from '@/types/extractedTransaction';
 import { getCurrencyByCode } from '@/lib/currencyFormatter';
 
-// All possible transaction sub-types (for LLM prompts and validation)
-export const TRANSACTION_SUB_TYPES = [
-  'purchase', 'bill_payment', 'refund', 'interest', 'fee',
-  'deposit', 'transfer_in', 'transfer_out',
-  'cashback', 'rewards', 'withdrawal',
-  'charge', 'adjustment', 'reversal'
-] as const;
-
-export type TransactionSubType = typeof TRANSACTION_SUB_TYPES[number];
+export type TransactionSubType = string;
 
 /**
  * JSON representation of a Transaction for serialization.
@@ -242,9 +234,7 @@ export class Transaction {
         undefined, // anomalyTypes
         undefined, // anomalyDetails
         undefined, // anomalyDismissed
-        (extracted.transactionSubType === 'payment'
-          ? 'bill_payment'
-          : extracted.transactionSubType) as TransactionSubType | undefined, // transactionSubType
+        extracted.transactionSubType as TransactionSubType | undefined, // transactionSubType
         undefined, // suggestedCategory
         extracted.confidence, // llmConfidence
         undefined // verificationConfidence

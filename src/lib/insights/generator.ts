@@ -24,7 +24,7 @@ import { getBrowserClient } from '@/lib/llm/index';
 import { Insight, InsightsGenerationOptions, TransactionAnalytics } from './types';
 import { buildInsightsPrompt, parseInsightsResponse } from './prompts';
 import { Currency } from '@/types';
-import { debugLog, debugSensitive, debugError } from '@/lib/utils/debug';
+import { debugLog, debugError } from '@/lib/utils/debug';
 
 /**
  * Generate spending insights from transaction analytics.
@@ -42,7 +42,6 @@ export async function generateInsights(
   debugLog('[Insights] Provider:', options.provider);
   debugLog('[Insights] Model:', options.model);
   debugLog('[Insights] Base URL:', options.baseUrl);
-  debugSensitive('Insights PROMPT', prompt);
   debugLog('[Insights] =======================================');
 
   try {
@@ -56,13 +55,11 @@ export async function generateInsights(
 
     debugLog('[Insights] ========== LLM RESPONSE ==========');
     debugLog('[Insights] Response length:', response.length);
-    debugSensitive('Insights Full response', response);
     debugLog('[Insights] ===================================');
 
     const parsed = parseInsightsResponse(response);
 
     debugLog('[Insights] Parsed insights count:', parsed.insights.length);
-    debugSensitive('Insights Parsed', parsed.insights);
 
     // Add unique IDs to each insight
     const insights: Insight[] = parsed.insights.map((insight, index) => ({
@@ -80,7 +77,7 @@ export async function generateInsights(
     return insights;
   } catch (error) {
     debugError('Insights', '========== GENERATION FAILED ==========');
-    debugError('Insights', 'Error:', error);
+    debugError('Insights', 'Error:', error instanceof Error ? error.name : 'Unknown error');
     throw new Error(
       error instanceof Error
         ? `Failed to generate insights: ${error.message}`

@@ -1,7 +1,14 @@
-import { DEFAULT_CATEGORIES } from "./categories";
 import { debugLog } from '@/lib/utils/debug';
 import { normalizeMerchantName } from "@/lib/categorizer";
 import { normalizeTransactionType } from '@/models/TransactionType';
+import {
+  getActiveCategories,
+  getActiveSubtypes,
+  getActiveTypes,
+} from "@/lib/store/categoryStore";
+import { Category } from "@/models/Category";
+import type { CategoryDefinition } from "@/lib/classification/types";
+import type { ClassificationListItem } from "@/lib/classification/types";
 import type { SourceType } from "@/types";
 import type { TransactionSubType } from "@/models/Transaction";
 import type { CategorizationSource } from "./types";
@@ -34,10 +41,28 @@ const CATEGORY_GUIDANCE: Record<string, string> = {
   other: "Use this only when the merchant or purpose is genuinely unclear. Prefer other over guessing.",
 };
 
-export const CATEGORIZATION_SYSTEM_PROMPT = `You are a financial transaction categorization assistant. Your task is to categorize transactions into the most appropriate category based on the description, merchant context, amount, direction, source type, and transaction subtype.
+function buildCategorizationSystemPrompt(
+  categories: CategoryDefinition[],
+  types: string[],
+  subtypes: string[],
+): string {
+  const fallbackId = categories.find((category) => category.id === Category.DEFAULT_ID)?.id
+    ?? categories[0]?.id;
+  const categoryIds = categories.map((category) => `"${category.id}"`).join(", ");
+  const guidance = categories.map((category) => {
+    const description = CATEGORY_GUIDANCE[category.id]
+      ?? `${category.name}${category.keywords.length > 0 ? ` (${category.keywords.slice(0, 8).join(", ")})` : ""}.`;
+    return `- "${category.id}": ${description}`;
+  }).join("\n");
 
-STRICT CATEGORY LIST - You MUST use ONLY these exact category IDs (do not invent new ones):
-${DEFAULT_CATEGORIES.map((c) => `"${c.id}"`).join(", ")}
+  return `You are a financial transaction categorization assistant. Your task is to categorize transactions into the most appropriate category based on the description, merchant context, amount, direction, source type, and transaction subtype.
+
+STRICT CATEGORY LIST - You MUST use ONLY these exact active category IDs (do not invent new ones):
+${categoryIds}
+
+Configured transaction type IDs: ${types.map((id) => `"${id}"`).join(", ")}
+Configured subtype IDs: ${subtypes.map((id) => `"${id}"`).join(", ") || "(none)"}
+Treat type and subtype values in each transaction as input only; return a category ID from the category list.
 
 Rules:
 1. Return ONLY valid JSON, no markdown code blocks, no explanation
@@ -46,19 +71,18 @@ Rules:
    - 0.9-1.0: Very certain (description clearly matches category)
    - 0.7-0.89: Fairly certain (description strongly suggests category)
    - 0.5-0.69: Somewhat certain (reasonable guess based on patterns)
-   - Below 0.5: Uncertain (use "other" category)
-4. If truly uncertain, use "other" with confidence around 0.4
+   - Below 0.5: Uncertain (use "${fallbackId}" category)
+4. If truly uncertain, use "${fallbackId}" with confidence around 0.4
 5. The "direction" field indicates credit (money in) or debit (money out)
 6. Use "merchant" as the normalized merchant clue when provided; it may be more informative than the raw description
 7. Use "sourceType" and "transactionSubType" as strong hints when present
-8. If the merchant is low-signal and the transaction is ambiguous, prefer "other" with low confidence instead of overconfident guessing
+8. If the merchant is low-signal and the transaction is ambiguous, prefer "${fallbackId}" with low confidence instead of overconfident guessing
 9. Do NOT infer category from amount alone or from unrelated numeric tokens
 10. If a learned merchant mapping is provided in future prompts, treat it as a strong hint, but still return one of the allowed category IDs
 
 Category guidance:
-${Object.entries(CATEGORY_GUIDANCE)
-  .map(([categoryId, guidance]) => `- "${categoryId}": ${guidance}`)
-  .join("\n")}`;
+${guidance}`;
+}
 
 /**
  * Build the user prompt with transaction data.
@@ -74,7 +98,10 @@ export function buildCategorizationPrompt(
     merchant?: string;
     sourceType?: SourceType;
     transactionSubType?: TransactionSubType;
-  }[]
+  }[],
+  categories: CategoryDefinition[] = getActiveCategories(),
+  types: ClassificationListItem[] = getActiveTypes(),
+  subtypes: ClassificationListItem[] = getActiveSubtypes(),
 ): string {
   const txnList = transactions
     .map((t) => {
@@ -98,7 +125,10 @@ export function buildCategorizationPrompt(
     })
     .join(",\n  ");
 
-  return `${CATEGORIZATION_SYSTEM_PROMPT}
+  const typeIds = types.map((type) => type.id);
+  const subtypeIds = subtypes.map((subtype) => subtype.id);
+
+  return `${buildCategorizationSystemPrompt(categories, typeIds, subtypeIds)}
 
 Categorize these transactions:
 
@@ -116,13 +146,19 @@ Important: Return ONLY the JSON array, nothing else.`;
  * Parse the LLM response into structured categorization results.
  */
 export function parseCategorizationResponse(
-  response: string
+  response: string,
+  categories: CategoryDefinition[] = getActiveCategories(),
 ): { id: string; category: string; confidence: number; source: CategorizationSource }[] {
+  const parseResults = (results: unknown[]) =>
+    results
+      .map((result) => normalizeResult(result, categories))
+      .filter((result) => isValidResult(result, categories));
+
   // Try direct parse
   try {
     const parsed = JSON.parse(response);
     if (Array.isArray(parsed)) {
-      return parsed.map(normalizeResult).filter(isValidResult);
+      return parseResults(parsed);
     }
   } catch {
     // Continue to try extraction
@@ -134,7 +170,7 @@ export function parseCategorizationResponse(
     try {
       const parsed = JSON.parse(codeBlockMatch[1].trim());
       if (Array.isArray(parsed)) {
-        return parsed.map(normalizeResult).filter(isValidResult);
+        return parseResults(parsed);
       }
     } catch {
       // Continue to try extraction
@@ -147,7 +183,7 @@ export function parseCategorizationResponse(
     try {
       const parsed = JSON.parse(arrayMatch[0]);
       if (Array.isArray(parsed)) {
-        return parsed.map(normalizeResult).filter(isValidResult);
+        return parseResults(parsed);
       }
     } catch {
       // Continue
@@ -162,7 +198,7 @@ export function parseCategorizationResponse(
     try {
       const parsed = JSON.parse(fixed);
       if (Array.isArray(parsed)) {
-        return parsed.map(normalizeResult).filter(isValidResult);
+        return parseResults(parsed);
       }
     } catch {
       // Give up
@@ -176,10 +212,11 @@ export function parseCategorizationResponse(
  * Normalize a single result object.
  */
 function normalizeResult(
-  result: unknown
+  result: unknown,
+  categories: CategoryDefinition[],
 ): { id: string; category: string; confidence: number; source: CategorizationSource } {
   const obj = result as Record<string, unknown>;
-  const rawCategory = String(obj.category || "other");
+  const rawCategory = String(obj.category || Category.DEFAULT_ID);
   const rawConfidence = obj.confidence;
 
   // Parse confidence: must be valid number between 0-1, otherwise low confidence fallback
@@ -199,7 +236,7 @@ function normalizeResult(
 
   return {
     id: String(obj.id || ""),
-    category: normalizeCategoryId(rawCategory),
+    category: normalizeCategoryId(rawCategory, categories),
     confidence,
     source: hasValidAiConfidence ? "ai" : "keyword",
   };
@@ -209,9 +246,10 @@ function normalizeResult(
  * Validate a categorization result.
  */
 function isValidResult(
-  result: { id: string; category: string; confidence: number; source: CategorizationSource }
+  result: { id: string; category: string; confidence: number; source: CategorizationSource },
+  categories: CategoryDefinition[],
 ): boolean {
-  const validCategories = DEFAULT_CATEGORIES.map((c) => c.id);
+  const validCategories = categories.map((category) => category.id);
   return (
     result.id.length > 0 &&
     validCategories.includes(result.category) &&
@@ -272,30 +310,42 @@ const CATEGORY_ALIASES: Record<string, string> = {
 /**
  * Normalize a category ID, mapping aliases to canonical IDs.
  */
-export function normalizeCategoryId(categoryId: string): string {
+export function normalizeCategoryId(
+  categoryId: string,
+  categories: CategoryDefinition[] = getActiveCategories(),
+): string {
   const normalized = categoryId.toLowerCase().trim().replace(/\s+/g, "_");
 
-  // Check if it's a valid category
-  const validCategories = DEFAULT_CATEGORIES.map((c) => c.id);
-  if (validCategories.includes(normalized)) {
-    return normalized;
+  const activeCategory = categories.find(
+    (category) =>
+      category.id.toLowerCase() === normalized ||
+      category.name.toLowerCase() === categoryId.toLowerCase().trim(),
+  );
+  if (activeCategory) {
+    return activeCategory.id;
   }
 
   // Check aliases
-  if (CATEGORY_ALIASES[normalized]) {
+  if (CATEGORY_ALIASES[normalized] && categories.some((category) => category.id === CATEGORY_ALIASES[normalized])) {
     debugLog('categorize', `Mapped alias "${categoryId}" → "${CATEGORY_ALIASES[normalized]}"`);
     return CATEGORY_ALIASES[normalized];
   }
 
   // Check for partial matches in aliases
   for (const [alias, canonical] of Object.entries(CATEGORY_ALIASES)) {
-    if (normalized.includes(alias) || alias.includes(normalized)) {
+    if (
+      (normalized.includes(alias) || alias.includes(normalized)) &&
+      categories.some((category) => category.id === canonical)
+    ) {
       debugLog('categorize', `Mapped partial alias "${categoryId}" → "${canonical}"`);
       return canonical;
     }
   }
 
   // Unknown category
-  debugLog('categorize', `Unknown category "${categoryId}", using "other"`);
-  return "other";
+  const fallbackId = categories.find((category) => category.id === Category.DEFAULT_ID)?.id
+    ?? categories[0]?.id
+    ?? Category.DEFAULT_ID;
+  debugLog('categorize', `Unknown category "${categoryId}", using "${fallbackId}"`);
+  return fallbackId;
 }

@@ -31,7 +31,7 @@ export default function BudgetPage() {
 
   // Calculate forecasts
   const forecasts = useMemo(() => {
-    const expenseCategories = categories.filter((c) => c.isExpense);
+    const expenseCategories = categories.filter((c) => c.isExpense && !c.archived);
     const categoryIds = expenseCategories.map((c) => c.id);
     return forecastAllCategories(transactions, categoryIds);
   }, [transactions, categories]);
@@ -93,7 +93,7 @@ export default function BudgetPage() {
       month: budgetMonth,
       totalIncome,
       allocations: Object.entries(budgetAllocations).map(([categoryId, budgetedAmount]) => {
-        const category = categories.find((c) => c.id === categoryId);
+        const category = categories.find((c) => c.id === categoryId && !c.archived);
         return {
           categoryId,
           categoryName: category?.name || categoryId,
@@ -108,7 +108,7 @@ export default function BudgetPage() {
     alert('Budget saved successfully!');
   };
 
-  const expenseCategories = categories.filter((c) => c.isExpense);
+  const expenseCategories = categories.filter((c) => c.isExpense && !c.archived);
 
   return (
     <div className="flex-1 overflow-y-auto">

@@ -32,7 +32,6 @@ export function isPasswordError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
 
   const err = error as Record<string, unknown>;
-  debugError('[llmparser.ts][Password Error Detection] Checking error:', err);
 
   // pdfjs-dist PasswordException has name 'PasswordException'
   if (err.name === "PasswordException") return true;
@@ -336,10 +335,13 @@ export async function parseWithLLMExtended(
     onProgress?.("Detecting statement type...");
     try {
       typeResult = await detectStatementType(rawText, signal);
-      debugLog('[Parser] Type detection result:', typeResult);
+      debugLog('[Parser] Type detection result:', {
+        statementType: typeResult.statementType,
+        confidence: typeResult.confidence,
+      });
     } catch (e: unknown) {
       // Type detection failed - prompt user for manual selection
-      debugError('[LLM Parser] Type detection failed:', e instanceof Error ? e.message : e);
+      debugError('[LLM Parser] Type detection failed:', e instanceof Error ? e.name : 'Unknown error');
       throw new Error(
         `Could not automatically detect statement type. ${e instanceof Error ? e.message : 'Unknown error'}`
       );
@@ -392,7 +394,7 @@ export async function parseWithLLMExtended(
       throw new Error(`Transaction validation failed: ${validationResult.errors.join(', ')}`);
     }
     if (validationResult.warnings.length > 0) {
-      debugWarn('llmParser', 'Transaction validation warnings:', validationResult.warnings);
+      debugWarn('llmParser', `Transaction validation warnings: ${validationResult.warnings.length}`);
     }
 
     // Map pipeline transactions to app Transaction model
@@ -427,13 +429,6 @@ export async function parseWithLLMExtended(
 
       const ccVerificationReport = verifyCCStatement(transactions, ccMeta);
 
-      debugLog('[CC Verification] Report:', {
-        statementTotals: ccVerificationReport.statementTotals,
-        transactionSums: ccVerificationReport.transactionSums,
-        overallConfidence: ccVerificationReport.overallConfidence,
-        passed: ccVerificationReport.passed,
-      });
-
       // Also run per-transaction verification to get confidence scores
       const bankMeta: StatementMeta = {
         openingBalance: ccMeta.previousBalance,
@@ -458,13 +453,6 @@ export async function parseWithLLMExtended(
 
       // Show warning if verification failed
       if (!ccVerificationReport.passed) {
-        debugError('[CC Verification] FAILED - Full Details:', {
-          statementTotals: ccVerificationReport.statementTotals,
-          transactionSums: ccVerificationReport.transactionSums,
-          overallConfidence: ccVerificationReport.overallConfidence,
-          formula: ccVerificationReport.statementTotals.formula,
-        });
-
         toast.warning('Credit card statement verification failed', {
           description: 'Some transactions may be missing or miscategorized. Please review carefully and re-upload if required.',
           duration: 10000,
@@ -492,7 +480,7 @@ export async function parseWithLLMExtended(
       throw new Error(`Transaction validation failed: ${validationResult.errors.join(', ')}`);
     }
     if (validationResult.warnings.length > 0) {
-      debugWarn('llmParser', 'Transaction validation warnings:', validationResult.warnings);
+      debugWarn('llmParser', `Transaction validation warnings: ${validationResult.warnings.length}`);
     }
 
     // Map pipeline transactions to app Transaction model
@@ -515,14 +503,6 @@ export async function parseWithLLMExtended(
 
       const bankVerificationReport = verifyStatement(rawText, transactions, bankMeta);
 
-      debugLog('[Bank Verification] Report:', {
-        verified: bankVerificationReport.verified.length,
-        rejected: bankVerificationReport.rejected.length,
-        duplicates: bankVerificationReport.duplicates.length,
-        reconciliation: bankVerificationReport.reconciliation,
-        overallConfidence: bankVerificationReport.overallConfidence,
-      });
-
       // Merge verification confidence onto transactions
       const verifiedMap = new Map(bankVerificationReport.verified.map(v => [v.id, v.confidence]));
       transactions = transactions.map(t => new Transaction(
@@ -540,12 +520,6 @@ export async function parseWithLLMExtended(
       // Show warning if verification failed
       if (!bankVerificationReport.reconciliation.passed) {
         const diff = bankVerificationReport.reconciliation.difference?.toFixed(2) ?? 'unknown';
-        debugError('[Bank Verification] FAILED - Balance reconciliation:', {
-          computedClosing: bankVerificationReport.reconciliation.computedClosing,
-          expectedClosing: pipelineSummary.closingBalance,
-          difference: diff,
-        });
-
         toast.warning('Bank statement verification failed', {
           description: `Balance reconciliation failed. Difference: ${diff}. Please review carefully.`,
           duration: 10000,

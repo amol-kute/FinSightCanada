@@ -249,8 +249,8 @@ Return ONLY valid JSON. No explanation. No extra text. No markdown.
       "date": "YYYY-MM-DD",
       "description": "merchant/description",
       "amount": number,
-      "type": "debit" | "credit",
-      "transactionSubType": "purchase" | "bill_payment" | "refund" | "cashback" | "tax" | "interest" | "charge" | "adjustment" | "reversal" | "fee",
+      "type": {TYPE_IDS},
+      "transactionSubType": {SUBTYPE_IDS},
       "localCurrency": "statement local currency ISO code such as USD, EUR, SGD, or INR",
       "isInternationalTransaction": boolean,
       "originalCurrency": "USD" (omit if domestic),
@@ -639,7 +639,7 @@ Return ONLY valid JSON. No explanation. No extra text. No markdown.
       "date": "YYYY-MM-DD",
       "description": "merchant/description",
       "amount": number,
-      "type": "debit" | "credit",
+      "type": {TYPE_IDS},
       "balance": number | null
     }
   ]

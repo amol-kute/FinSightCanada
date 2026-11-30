@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { CategoryType } from '@/models/CategoryType';
 
 // ─────────────────────────────────────────────────────────────
 // Categorize Endpoint
@@ -33,6 +34,30 @@ export const CategorizeTransactionSchema = z.object({
 export const CategorizeRequestSchema = z.object({
   transactions: z.array(CategorizeTransactionSchema)
     .min(1, 'At least one transaction is required'),
+  categories: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    type: z.nativeEnum(CategoryType),
+    keywords: z.array(z.string()),
+    color: z.string().optional(),
+    icon: z.string().optional(),
+    order: z.number().optional(),
+    archived: z.boolean().optional(),
+  })).min(1).optional(),
+  types: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    color: z.string(),
+    order: z.number(),
+    archived: z.boolean(),
+  })).optional(),
+  subtypes: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    color: z.string(),
+    order: z.number(),
+    archived: z.boolean(),
+  })).optional(),
   provider: z.enum(['ollama', 'lmstudio']).optional().default('ollama'),
   baseUrl: z.string().url('Invalid base URL').optional().default('http://localhost:11434'),
   model: z.string().min(1, 'Model name is required').optional(),

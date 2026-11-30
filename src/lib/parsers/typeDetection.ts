@@ -79,9 +79,6 @@ export async function detectStatementType(normalizedText: string, signal?: Abort
       throw error;
     }
     
-    // Log the raw response for debugging
-    console.error('[Type Detection] Failed to parse LLM response:', rawResponse);
-
     // Throw error - caller should prompt user for manual type selection
     throw new Error(
       `Type detection failed. LLM returned invalid response: "${rawResponse.slice(0, 100)}...". ` +

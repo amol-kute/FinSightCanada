@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { Fragment, useState, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -8,10 +8,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { getCategoryById, DEFAULT_CATEGORIES } from "@/lib/categorization/categories";
 import { getCategoryDisplay } from "./CategoryBadge";
 import { ChevronDown, AlertCircle, Check, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCategoryStore } from "@/lib/store/categoryStore";
 
 interface InlineCategoryEditorProps {
   categoryId: string;
@@ -28,13 +28,18 @@ export function InlineCategoryEditor({
 }: InlineCategoryEditorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const category = getCategoryById(categoryId);
+  const categories = useCategoryStore((state) => state.categories);
+  const activeCategories = useMemo(
+    () => categories.filter((item) => !item.archived).sort((a, b) => a.order - b.order),
+    [categories],
+  );
+  const category = categories.find((item) => item.id === categoryId);
   const display = getCategoryDisplay(categoryId);
   const IconComponent = display.icon;
 
   // Filter categories by search term (show all categories, not filtered by type)
   const filteredCategories = useMemo(() => {
-    const categories = DEFAULT_CATEGORIES.filter((c) => {
+    const filteredCategories = activeCategories.filter((c) => {
       if (!searchTerm) return true;
 
       const search = searchTerm.toLowerCase();
@@ -44,15 +49,15 @@ export function InlineCategoryEditor({
     });
 
     // Sort alphabetically, put "Other" at bottom
-    const otherCategory = categories.find((c) => c.id === "other");
-    const regularCategories = categories
+    const otherCategory = filteredCategories.find((c) => c.id === "other");
+    const regularCategories = filteredCategories
       .filter((c) => c.id !== "other")
       .sort((a, b) => a.name.localeCompare(b.name));
 
     return otherCategory
       ? [...regularCategories, otherCategory]
       : regularCategories;
-  }, [searchTerm]);
+  }, [activeCategories, searchTerm]);
 
   // Reset search when popover closes
   const handleOpenChange = (open: boolean) => {
@@ -130,12 +135,11 @@ export function InlineCategoryEditor({
               const showSeparator = isOther && prevCategory && prevCategory.id !== "other";
 
               return (
-                <>
+                <Fragment key={cat.id}>
                   {showSeparator && (
                     <div className="h-px bg-border my-1" />
                   )}
                   <button
-                    key={cat.id}
                     onClick={() => {
                       onCategoryChange(cat.id);
                       setIsOpen(false);
@@ -155,7 +159,7 @@ export function InlineCategoryEditor({
                       <Check className="w-3.5 h-3.5 text-primary" />
                     )}
                   </button>
-                </>
+                </Fragment>
               );
             })
           )}

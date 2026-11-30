@@ -4,7 +4,8 @@ import { motion } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Insight } from '@/lib/insights/types';
-import { getCategoryById, DEFAULT_CATEGORIES } from '@/lib/categorization/categories';
+import { getCategoryById } from '@/lib/categorization/categories';
+import { Category } from '@/models/Category';
 import {
   TrendingUp,
   TrendingDown,
@@ -45,9 +46,6 @@ const severityColors: Record<string, { bg: string; text: string; border: string 
   },
 };
 
-// List of valid category IDs for quick lookup
-const validCategoryIds = new Set(DEFAULT_CATEGORIES.map(c => c.id));
-
 interface InsightCardProps {
   insight: Insight;
   index: number;
@@ -58,7 +56,7 @@ export function InsightCard({ insight, index }: InsightCardProps) {
   const icon = typeIcons[insight.type] || <Lightbulb className="w-4 h-4" />;
 
   // Only show category badge if it's a valid category ID (not an insight type like "day_of_week")
-  const isValidCategory = insight.category && validCategoryIds.has(insight.category);
+  const isValidCategory = insight.category && Boolean(Category.fromId(insight.category));
   const categoryInfo = isValidCategory ? getCategoryById(insight.category!) : null;
 
   return (

@@ -310,7 +310,10 @@ export async function parsePDF(
       rawText: fullText,
     };
   } catch (error) {
-    console.error("Error parsing PDF:", error);
+    console.error(
+      "Error parsing PDF:",
+      error instanceof Error ? error.name : "Unknown error",
+    );
 
     // Check if this is a password error
     if (isPasswordError(error)) {

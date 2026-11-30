@@ -17,6 +17,8 @@ export class Category {
     public readonly keywords: string[] = [],
     public readonly icon?: string,
     public readonly color?: string,
+    public readonly order: number = 0,
+    public readonly archived: boolean = false,
   ) {}
 
   get isIncome(): boolean {
@@ -33,6 +35,10 @@ export class Category {
     Category.registry.set(category.id, category);
   }
 
+  static replaceAll(categories: Category[]): void {
+    Category.registry = new Map(categories.map((category) => [category.id, category]));
+  }
+
   static fromId(id: string): Category | undefined {
     return Category.registry.get(id);
   }
@@ -42,6 +48,6 @@ export class Category {
   }
 
   static getByType(type: CategoryType): Category[] {
-    return Category.getAll().filter((c) => c.type === type);
+    return Category.getAll().filter((c) => c.type === type && !c.archived);
   }
 }

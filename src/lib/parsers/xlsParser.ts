@@ -58,7 +58,10 @@ export async function parseXLS(file: File): Promise<XLSParseResult> {
       detectedCurrency: best.currency,
     };
   } catch (error) {
-    console.error("Error parsing XLS/XLSX:", error);
+    console.error(
+      "Error parsing XLS/XLSX:",
+      error instanceof Error ? error.name : "Unknown error",
+    );
     throw new Error("Failed to parse Excel file");
   }
 }

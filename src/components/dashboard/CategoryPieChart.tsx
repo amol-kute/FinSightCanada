@@ -7,8 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Transaction, Category, CategoryType } from '@/types';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { formatCurrency } from '@/lib/currencyFormatter';
-import { DEFAULT_CATEGORIES } from '@/lib/categorization/categories';
-import { debugLog } from '@/lib/utils/debug';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -17,15 +15,13 @@ interface CategoryPieChartProps {
   categories: Category[];
 }
 
-// Helper to get category info, falling back to DEFAULT_CATEGORIES
+// Helper to get category info, falling back to the required Uncategorized item.
 function getCategoryInfo(categoryId: string, userCategories: Category[]): Category {
-  // First try user categories
   const userCat = userCategories.find((c) => c.id === categoryId);
   if (userCat) return userCat;
 
-  // Then try default categories
-  const defaultCat = DEFAULT_CATEGORIES.find((c) => c.id === categoryId);
-  if (defaultCat) return defaultCat;
+  const fallbackCategory = userCategories.find((category) => category.id === Category.DEFAULT_ID);
+  if (fallbackCategory) return fallbackCategory;
 
   // Fallback - create a proper Category instance
   return new Category(
@@ -48,18 +44,14 @@ export function CategoryPieChart({ transactions, categories }: CategoryPieChartP
     // This gives a complete picture of where money flows
     transactions.forEach((t) => {
       const amount = Math.abs(t.amount);
-      const categoryId = t.category?.id || 'uncategorized';
+      const categoryId = t.category?.id || Category.DEFAULT_ID;
       byCategory[categoryId] = (byCategory[categoryId] || 0) + amount;
     });
-
-    debugLog('categoryChart', 'By category:', byCategory);
 
     // Sort by amount and get top categories
     const sortedCategories = Object.entries(byCategory)
       .sort(([, a], [, b]) => b - a)
       .slice(0, 8); // Top 8 categories
-
-    debugLog('categoryChart', 'Sorted:', sortedCategories);
 
     // Calculate total for percentage
     const total = sortedCategories.reduce((sum, [, amount]) => sum + amount, 0);
@@ -77,9 +69,6 @@ export function CategoryPieChart({ transactions, categories }: CategoryPieChartP
       data.push(amount);
       backgroundColors.push(catInfo.color || '#6b7280');
     }
-
-    debugLog('categoryChart', 'Labels:', labels);
-    debugLog('categoryChart', 'Colors:', backgroundColors);
 
     return {
       labels,

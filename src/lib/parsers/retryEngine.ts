@@ -102,13 +102,6 @@ export async function runWithRetry<T>(
         ? basePrompt.replace('{RAW_TEXT}', normalizedText)
         : buildRetryPrompt(basePrompt, lastRawOutput!, errors, attempt);
 
-      // Log the normalized text sent to LLM (for debugging)
-      if (attempt === 1 && (config.stage === 'cc_transactions' || config.stage === 'bank_transactions')) {
-        debugLog(config.stage, 'Normalized text sent to LLM for transaction extraction:');
-        debugLog(config.stage, normalizedText);
-        debugLog(config.stage, '--- END NORMALIZED TEXT ---');
-      }
-
       const rawResponse = await callLLM(prompt, callOptions);
       lastRawOutput = rawResponse;
 
@@ -118,25 +111,16 @@ export async function runWithRetry<T>(
         parsed = JSON.parse(rawResponse);
         lastParsedData = parsed;
 
-        // Log dropped transactions for debugging (transaction extraction only)
         if (config.stage === 'cc_transactions' || config.stage === 'bank_transactions') {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const anyParsed = parsed as any;
-          debugLog(config.stage, 'Parsed transaction response keys:', Object.keys(anyParsed));
           if (anyParsed?._debug) {
-            debugLog(config.stage, 'Transaction extraction debug:', anyParsed._debug);
             lastDebugInfo = anyParsed._debug;
             // Strip _debug before validation
             delete anyParsed._debug;
           } else {
-            debugLog(config.stage, 'No _debug field in response');
             lastDebugInfo = undefined;
           }
-        }
-
-        // Log raw summary response for debugging (only on first parse attempt)
-        if (config.stage === 'cc_summary' && attempt === 1) {
-          debugLog(config.stage, 'Raw LLM response:', rawResponse);
         }
       } catch (parseErr: unknown) {
         errors.length = 0;
@@ -148,14 +132,7 @@ export async function runWithRetry<T>(
       const validationResult = validateFn(parsed);
 
       if (validationResult.valid) {
-        // Log success with attempt count and extracted data (for debugging)
         debugLog(config.stage, `Success on attempt ${attempt}`);
-        if (config.stage === 'cc_summary' || config.stage === 'bank_summary') {
-          debugLog(config.stage, 'Extracted summary:', validationResult.data);
-        }
-        if (config.stage === 'cc_transactions' || config.stage === 'bank_transactions') {
-          debugLog(config.stage, 'Extracted transactions:', validationResult.data);
-        }
         return {
           success: true,
           data: validationResult.data,
@@ -176,7 +153,7 @@ export async function runWithRetry<T>(
 
       // Log retry trigger for debugging prompt effectiveness
       debugLog(`[Retry Engine ${config.stage}] Attempt ${attempt} failed, retrying with failure context...`);
-      debugLog(`[Retry Engine ${config.stage}] Errors:`, validationResult.errors);
+      debugLog(`[Retry Engine ${config.stage}] Validation errors: ${validationResult.errors.length}`);
 
     } catch (extractErr: unknown) {
       if (config.signal?.aborted) {

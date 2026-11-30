@@ -38,8 +38,8 @@ import { getMerchantRuleDecision } from "@/lib/categorization/merchantRules";
 import { formatCurrency } from "@/lib/currencyFormatter";
 import { exportTransactionsToCSV } from "@/lib/exportUtils";
 import { format } from "date-fns";
-import { DEFAULT_CATEGORIES } from "@/lib/categorization/categories";
 import { getCategoryDisplay } from "@/components/transactions/CategoryBadge";
+import { useCategoryStore } from "@/lib/store/categoryStore";
 import { VerificationSummary } from "@/components/upload/VerificationSummary";
 import type { VerificationReport, CCVerificationReport } from "@/lib/verification/verificationEngine";
 
@@ -93,6 +93,21 @@ export default function ReviewPage() {
   const startBackgroundCategorization = useTransactionStore((state) => state.startBackgroundCategorization);
   const runAnomalyDetection = useTransactionStore((state) => state.runAnomalyDetection);
   const currency = useSettingsStore((state) => state.currency);
+  const categories = useCategoryStore((state) => state.categories);
+  const subtypes = useCategoryStore((state) => state.subtypes);
+  const types = useCategoryStore((state) => state.types);
+  const activeCategories = useMemo(
+    () => categories.filter((category) => !category.archived).sort((a, b) => a.order - b.order),
+    [categories],
+  );
+  const activeSubtypes = useMemo(
+    () => subtypes.filter((subtype) => !subtype.archived).sort((a, b) => a.order - b.order),
+    [subtypes],
+  );
+  const activeTypes = useMemo(
+    () => types.filter((type) => !type.archived).sort((a, b) => a.order - b.order),
+    [types],
+  );
   const manuallyEditedTransactions = useMemo(
     () =>
       (pendingTransactions ?? []).filter((transaction) => manualCategoryEdits[transaction.id]),
@@ -296,6 +311,10 @@ export default function ReviewPage() {
             <TableBody>
               {pendingTransactions.map((transaction) => {
                 const categoryDisplay = getCategoryDisplay(transaction.category.id);
+                const typeDisplay = activeTypes.find((type) => type.id === transaction.type);
+                const subtypeDisplay = activeSubtypes.find(
+                  (subtype) => subtype.id === transaction.transactionSubType,
+                );
                 const isEditing = editingId === transaction.id;
 
                 return (
@@ -398,19 +417,21 @@ export default function ReviewPage() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="credit">Credit</SelectItem>
-                            <SelectItem value="debit">Debit</SelectItem>
+                            {activeTypes.map((type) => (
+                              <SelectItem key={type.id} value={type.id}>
+                                {type.name}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       ) : (
                         <Badge
-                          className={
-                            transaction.isCredit
-                              ? "bg-emerald-500 text-white hover:bg-emerald-600"
-                              : "bg-slate-500 text-white hover:bg-slate-600"
-                          }
+                          style={{
+                            backgroundColor: typeDisplay?.color,
+                            color: "white",
+                          }}
                         >
-                          {transaction.isCredit ? "Credit" : "Debit"}
+                          {typeDisplay?.name ?? transaction.type}
                         </Badge>
                       )}
                     </TableCell>
@@ -428,32 +449,18 @@ export default function ReviewPage() {
                             <SelectValue placeholder="Select subtype" />
                           </SelectTrigger>
                           <SelectContent>
-                            {/* Debit subtypes */}
-                            {transaction.type === "debit" && (
-                              <>
-                                <SelectItem value="purchase">Purchase</SelectItem>
-                                <SelectItem value="fee">Fee</SelectItem>
-                                <SelectItem value="tax">Tax</SelectItem>
-                                <SelectItem value="interest">Interest</SelectItem>
-                                <SelectItem value="charge">Charge</SelectItem>
-                                <SelectItem value="adjustment">Adjustment</SelectItem>
-                              </>
-                            )}
-                            {/* Credit subtypes */}
-                            {transaction.type === "credit" && (
-                              <>
-                                <SelectItem value="payment">Payment</SelectItem>
-                                <SelectItem value="refund">Refund</SelectItem>
-                                <SelectItem value="cashback">Cashback</SelectItem>
-                                <SelectItem value="reversal">Reversal</SelectItem>
-                                <SelectItem value="adjustment">Adjustment</SelectItem>
-                              </>
-                            )}
+                            {activeSubtypes.map((subtype) => (
+                              <SelectItem key={subtype.id} value={subtype.id}>
+                                <span style={{ color: subtype.color }}>{subtype.name}</span>
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       ) : (
                         <span className="text-xs text-muted-foreground">
-                          {transaction.transactionSubType || "-"}
+                          {subtypeDisplay?.name
+                            ?? transaction.transactionSubType
+                            ?? "-"}
                         </span>
                       )}
                     </TableCell>
@@ -479,8 +486,7 @@ export default function ReviewPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {(() => {
-                            // Sort categories alphabetically, put "Other" at bottom
-                            const categories = DEFAULT_CATEGORIES;
+                            const categories = activeCategories;
                             const otherCategory = categories.find(
                               (c) => c.id === "other",
                             );

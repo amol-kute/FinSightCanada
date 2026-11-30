@@ -4,6 +4,11 @@ import { LLMProvider } from "@/lib/llm/types";
 import { getMerchantRuleInput } from "./merchantRules";
 import { merchantRuleRepository } from "@/lib/store/merchantRuleStore";
 import {
+  getActiveCategories,
+  getActiveSubtypes,
+  getActiveTypes,
+} from "@/lib/store/categoryStore";
+import {
   batchTransactions,
   categorizeByKeywords,
   runCategorizationCore,
@@ -38,7 +43,8 @@ function toPromptInput(transaction: Transaction): CategorizationTransactionInput
  */
 async function categorizeTransactionsViaApi(
   transactions: CategorizationTransactionInput[],
-  options: CategorizationOptions
+  options: CategorizationOptions,
+  categories: ReturnType<typeof getActiveCategories>,
 ): Promise<CategorizationResult[]> {
   if (transactions.length === 0) {
     return [];
@@ -54,6 +60,9 @@ async function categorizeTransactionsViaApi(
       provider: options.provider,
       baseUrl: options.baseUrl,
       model: options.model,
+      categories,
+      types: getActiveTypes(),
+      subtypes: getActiveSubtypes(),
     }),
   });
 
@@ -78,6 +87,7 @@ export async function categorizeTransactions(
   }
 
   const inputs = transactions.map(toPromptInput);
+  const categories = getActiveCategories();
   const eligibleInputs = inputs.filter((transaction) => !shouldSkipAICategorization(transaction));
 
   if (eligibleInputs.length === 0) {
@@ -122,6 +132,7 @@ export async function categorizeTransactions(
           const client = getBrowserClient(options.provider);
           return client.generate(options.baseUrl, options.model!.trim(), prompt);
         },
+        categories,
         onProgress: options.onProgress
           ? (progress) =>
               options.onProgress?.({
@@ -131,7 +142,7 @@ export async function categorizeTransactions(
               })
           : undefined,
       })
-    : await categorizeTransactionsViaApi(remainingInputs, options);
+    : await categorizeTransactionsViaApi(remainingInputs, options, categories);
 
   if (!options.model?.trim()) {
     options.onProgress?.({
