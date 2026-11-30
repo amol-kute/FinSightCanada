@@ -4,7 +4,8 @@
  */
 
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { createAppStateStorage, markAppStoreHydrated } from './appStateStorage';
 
 interface OnboardingStore {
   hasCompletedOnboarding: boolean;
@@ -25,6 +26,10 @@ export const useOnboardingStore = create<OnboardingStore>()(
     }),
     {
       name: 'onboarding-storage',
+      storage: createJSONStorage(() => createAppStateStorage('onboarding-storage')),
+      skipHydration: true,
+      onRehydrateStorage: () => (_state, error) =>
+        markAppStoreHydrated('onboarding-storage', error),
       migrate: (persisted) => {
         // Migration v0 → v1: Mark existing users as completed
         const state = persisted as Record<string, unknown>;

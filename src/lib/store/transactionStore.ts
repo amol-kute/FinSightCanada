@@ -1,11 +1,12 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { Transaction, Category, TransactionJSON, CategorizedBy } from '@/types';
 import { useSettingsStore } from './settingsStore';
 import { deduplicateTransactions } from '@/lib/transactionUtils';
 import { merchantRuleRepository } from './merchantRuleStore';
 import { getMerchantRuleDecision } from '@/lib/categorization/merchantRules';
 import { debugError } from '@/lib/utils/debug';
+import { createAppStateStorage, markAppStoreHydrated } from './appStateStorage';
 import '@/lib/categorization/categories'; // Ensure categories are registered before store hydrates
 
 // Lazy import to avoid circular dependencies
@@ -345,11 +346,16 @@ export const useTransactionStore = create<TransactionStore>()(
     }),
     {
       name: 'transaction-storage',
+      storage: createJSONStorage(() =>
+        createAppStateStorage('transaction-storage'),
+      ),
+      skipHydration: true,
       // Rehydrate transactions from JSON to Transaction class instances
-      onRehydrateStorage: () => (state) => {
+      onRehydrateStorage: () => (state, error) => {
         if (state) {
           state.transactions = rehydrateTransactions(state.transactions);
         }
+        markAppStoreHydrated('transaction-storage', error);
       },
     }
   )

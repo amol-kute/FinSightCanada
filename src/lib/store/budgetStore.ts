@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { Budget, BudgetProgress } from '@/types';
+import { createAppStateStorage, markAppStoreHydrated } from './appStateStorage';
 
 interface BudgetStore {
   budgets: Budget[];
@@ -141,6 +142,10 @@ export const useBudgetStore = create<BudgetStore>()(
     }),
     {
       name: 'budget-storage',
+      storage: createJSONStorage(() => createAppStateStorage('budget-storage')),
+      skipHydration: true,
+      onRehydrateStorage: () => (_state, error) =>
+        markAppStoreHydrated('budget-storage', error),
     }
   )
 );

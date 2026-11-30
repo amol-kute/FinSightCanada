@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { createAppStateStorage, markAppStoreHydrated } from './appStateStorage';
 import { v4 as uuidv4 } from 'uuid';
 import {
   CreditCardStatement,
@@ -549,10 +550,15 @@ export const useCreditCardStore = create<CreditCardStore>()(
     }),
     {
       name: 'credit-card-storage',
-      onRehydrateStorage: () => (state) => {
+      storage: createJSONStorage(() =>
+        createAppStateStorage('credit-card-storage'),
+      ),
+      skipHydration: true,
+      onRehydrateStorage: () => (state, error) => {
         if (state) {
           state.statements = state.statements.map(rehydrateStatement);
         }
+        markAppStoreHydrated('credit-card-storage', error);
       },
     }
   )

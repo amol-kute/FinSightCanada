@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { Category } from "@/types";
 import { DEFAULT_CATEGORIES } from "@/lib/categorization/categories";
+import { createAppStateStorage, markAppStoreHydrated } from "./appStateStorage";
 
 interface CategoryStore {
   categories: Category[];
@@ -59,6 +60,10 @@ export const useCategoryStore = create<CategoryStore>()(
     {
       name: "category-storage",
       version: 2, // Bump version to trigger migration to new categories
+      storage: createJSONStorage(() => createAppStateStorage("category-storage")),
+      skipHydration: true,
+      onRehydrateStorage: () => (_state, error) =>
+        markAppStoreHydrated("category-storage", error),
       migrate: (persisted, version) => {
         // Force reset to new categories on migration
         const state = persisted as Record<string, unknown>;

@@ -4,6 +4,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTransactionStore } from '@/lib/store/transactionStore';
 import { useSettingsStore, validateLlmServerUrl, isRemoteUrlConfirmed, confirmRemoteUrl } from '@/lib/store/settingsStore';
 import { useChatStore } from '@/lib/store/chatStore';
+import { useInsightsStore } from '@/lib/store/insightsStore';
+import { APP_STATE_STORE_NAMES } from '@/lib/store/appStateStoreNames';
+import {
+  clearSqliteStateAndReset,
+  getRuntimeStorageConfig,
+  type RuntimeStorageConfig,
+} from '@/lib/store/appStateStorage';
+import { resetPersistedStores } from '@/lib/store/persistedStores';
 import { checkLLMConnection } from '@/lib/store/llmConnectionStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,11 +51,17 @@ import {
   Cpu,
   AlertTriangle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function SettingsPage() {
   const transactions = useTransactionStore((state) => state.transactions);
   const clearAllTransactions = useTransactionStore((state) => state.clearAll);
   const clearChat = useChatStore((state) => state.clearAll);
+  const clearInsights = useInsightsStore((state) => state.clear);
+  const [storageConfig, setStorageConfig] =
+    useState<RuntimeStorageConfig | null>(null);
+  const [isClearingData, setIsClearingData] = useState(false);
+  const [isImportingData, setIsImportingData] = useState(false);
 
   // Currency settings
   const currency = useSettingsStore((state) => state.currency);
@@ -77,6 +91,17 @@ export default function SettingsPage() {
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
   const [showRemoteWarning, setShowRemoteWarning] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
+
+  useEffect(() => {
+    getRuntimeStorageConfig()
+      .then(setStorageConfig)
+      .catch((error: unknown) => {
+        toast.error('Could not determine the active storage mode', {
+          description:
+            error instanceof Error ? error.message : 'Storage configuration failed.',
+        });
+      });
+  }, []);
 
   // Test connection on mount with saved URL
   useEffect(() => {
@@ -156,15 +181,92 @@ export default function SettingsPage() {
     setConnectionStatus('idle');
   }, []);
 
-  const handleClearData = () => {
-    if (
-      confirm(
-        'Are you sure you want to clear all transactions? This cannot be undone.'
-      )
-    ) {
-      clearAllTransactions();
-      clearChat();
-      alert('All data cleared successfully!');
+  const handleClearData = async () => {
+    let config: RuntimeStorageConfig;
+    try {
+      config = storageConfig ?? (await getRuntimeStorageConfig());
+    } catch (error) {
+      toast.error('Could not determine the active storage mode', {
+        description:
+          error instanceof Error ? error.message : 'Storage configuration failed.',
+      });
+      return;
+    }
+
+    const message =
+      config.mode === 'sqlite'
+        ? 'This will permanently clear all shared data from the encrypted SQLite database on the server and clear session data. This cannot be undone.'
+        : 'Are you sure you want to clear all transactions? This cannot be undone.';
+    if (!confirm(message)) return;
+
+    setIsClearingData(true);
+    try {
+      if (config.mode === 'sqlite') {
+        await clearSqliteStateAndReset(() => {
+          resetPersistedStores();
+          clearChat();
+          clearInsights();
+        });
+        setStorageConfig({ mode: 'sqlite', empty: true });
+      } else {
+        clearAllTransactions();
+        clearChat();
+      }
+      toast.success('All data cleared successfully.');
+    } catch (error) {
+      toast.error('Could not clear all data', {
+        description:
+          error instanceof Error ? error.message : 'The clear operation failed.',
+      });
+    } finally {
+      setIsClearingData(false);
+    }
+  };
+
+  const handleImportFromBrowser = async () => {
+    if (storageConfig?.mode !== 'sqlite' || !storageConfig.empty) return;
+    if (!confirm('Copy this browser’s saved app data into the empty SQLite database?')) {
+      return;
+    }
+
+    setIsImportingData(true);
+    try {
+      const stores = Object.fromEntries(
+        APP_STATE_STORE_NAMES.flatMap((name) => {
+          const value = localStorage.getItem(name);
+          return value === null ? [] : [[name, value]];
+        }),
+      );
+      if (Object.keys(stores).length === 0) {
+        throw new Error('No localStorage-backed FinSight data was found in this browser.');
+      }
+
+      const response = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stores }),
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          typeof body === 'object' &&
+          body !== null &&
+          'error' in body &&
+          typeof body.error === 'string'
+            ? body.error
+            : 'The browser data could not be imported.';
+        throw new Error(message);
+      }
+
+      toast.success('Browser data imported. Reloading shared data…');
+      window.location.reload();
+    } catch (error) {
+      toast.error('Could not import browser data', {
+        description:
+          error instanceof Error ? error.message : 'The import operation failed.',
+      });
+    } finally {
+      setIsImportingData(false);
     }
   };
 
@@ -430,16 +532,35 @@ export default function SettingsPage() {
             <Button
               variant="destructive"
               onClick={handleClearData}
+              disabled={!storageConfig || isClearingData}
               className="w-full"
             >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Clear All Data
+              {isClearingData ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Trash2 className="w-4 h-4 mr-2" />
+              )}
+              {isClearingData ? 'Clearing…' : 'Clear All Data'}
             </Button>
 
+            {storageConfig?.mode === 'sqlite' && storageConfig.empty && (
+              <Button
+                variant="outline"
+                onClick={handleImportFromBrowser}
+                disabled={isImportingData}
+                className="w-full"
+              >
+                {isImportingData && (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                )}
+                {isImportingData ? 'Importing…' : 'Import from this browser'}
+              </Button>
+            )}
+
             <p className="text-xs text-muted-foreground">
-              All data is stored locally in your browser&apos;s localStorage (unencrypted).
-              Clearing removes transactions, budgets, and chat history.
-              For your privacy, clear data before using on shared computers.
+              {storageConfig?.mode === 'sqlite'
+                ? 'Data is stored in the encrypted SQLite database on the server and shared by devices that can access this app. Until login exists, run only bound to 127.0.0.1.'
+                : 'Data is stored locally in your browser’s localStorage (unencrypted). Clearing removes transactions and chat history. For your privacy, clear data before using on shared computers.'}
             </p>
           </CardContent>
         </Card>

@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { RecurringPayment, detectRecurringPayments, DEFAULT_DETECTION_CONFIG } from '@/lib/recurring';
 import { Transaction } from '@/types';
 import { debugError } from '@/lib/utils/debug';
+import { createAppStateStorage, markAppStoreHydrated } from './appStateStorage';
 
 /** Rehydrate Date objects from JSON strings */
 function toDate(v: Date | string): Date {
@@ -136,17 +137,20 @@ export const useRecurringStore = create<RecurringStore>()(
     }),
     {
       name: 'recurring-storage',
-      onRehydrateStorage: () => (state) => {
+      storage: createJSONStorage(() => createAppStateStorage('recurring-storage')),
+      skipHydration: true,
+      onRehydrateStorage: () => (state, error) => {
         if (state) {
           state.recurringPayments = rehydrateDates(state.recurringPayments);
-          state.excludedMerchants = state.excludedMerchants.map(e => ({
-            ...e,
-            excludedAt: toDate(e.excludedAt),
+          state.excludedMerchants = state.excludedMerchants.map((merchant) => ({
+            ...merchant,
+            excludedAt: toDate(merchant.excludedAt),
           }));
           if (state.lastScanned) {
             state.lastScanned = toDate(state.lastScanned);
           }
         }
+        markAppStoreHydrated('recurring-storage', error);
       },
     }
   )

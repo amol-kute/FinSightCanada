@@ -325,6 +325,24 @@ src/
 
 ## Configuration
 
+### Optional encrypted SQLite storage
+
+Browser storage remains the default. To opt in to server-side SQLite storage, set `STORAGE_MODE=sqlite` in the environment used to start the app. The mode is read by the server at runtime; it is not baked into a `NEXT_PUBLIC_*` client variable, so changing modes does not require rebuilding. Restart the server and reload each browser after changing the setting.
+
+The database defaults to `./data/finsight.db`. Set `DB_PATH` to choose another location and set `DB_KEY_FILE` to the path of a key file. Generate a 32-byte random key file with:
+
+```bash
+npm run db:keygen -- "C:\Users\you\AppData\Local\FinSight\finsight.key"
+```
+
+Keep the key file outside the repository, restrict access to your Windows user with the printed `icacls` command, and back it up separately in a password manager. Losing the key makes the database and its backups unrecoverable. The database uses the library's SQLCipher-compatible cipher configuration; a normal SQLite tool cannot read it.
+
+Run the app with `npm run dev` or `npm start`. In SQLite mode these scripts bind Next.js to `127.0.0.1`; do not launch `next dev` or `next start` directly, change the bind address, or expose the port through a firewall. **Login is not implemented. This mode must remain loopback-only.** As a result, household devices on the LAN cannot access the app in this mode until authentication is added.
+
+Use `npm run db:backup` to create a timestamped, encrypted database snapshot under a `backups` folder next to `DB_PATH`. The backup is built from a consistent SQLite snapshot into a newly encrypted database file; it does not leave a plaintext backup intermediate.
+
+The Settings page can import this browser's localStorage-backed FinSight stores only when the server database is empty. Chat and insights remain in sessionStorage. Clearing data in SQLite mode deletes all shared server records after explicit confirmation.
+
 ### Optional: Monopoly Parser
 
 The optional [Monopoly CLI](https://github.com/benjamin-awd/monopoly) can parse supported bank and credit-card statement PDFs. Choose Monopoly or FinSight AI for each PDF in the Upload Statement dialog; FinSight AI remains the default, and unsupported statements fall back to it.
@@ -413,7 +431,7 @@ This is useful for:
 By default, PDF parsing happens in your browser and the LLM runs on your machine via Ollama or LM Studio. If you opt in to Monopoly, PDFs are sent to the machine running the local Next.js server for CLI processing. Nothing is sent to a cloud service unless you choose to host the app remotely.
 
 **Q: How is my data stored?**
-All data is stored locally in your browser's localStorage (unencrypted). This data never leaves your machine. On shared computers, use the "Clear All Data" button in Settings before leaving.
+By default, data is stored in this browser's localStorage (unencrypted). If you explicitly enable SQLite mode, persisted app data is stored in an encrypted database on the server machine and is shared by browsers that can access that server. SQLite mode is loopback-only until login exists. On shared computers, use the "Clear All Data" button in Settings before leaving.
 
 **Q: Do I need an internet connection?**
 Only to install dependencies and download models. After that, everything works offline.

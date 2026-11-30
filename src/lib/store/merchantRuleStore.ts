@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { createAppStateStorage, markAppStoreHydrated } from "./appStateStorage";
 import {
   findMatchingMerchantRule,
   MerchantRule,
@@ -96,6 +97,12 @@ export const useMerchantRuleStore = create<MerchantRuleStoreState>()(
     }),
     {
       name: "merchant-rule-storage",
+      storage: createJSONStorage(() =>
+        createAppStateStorage("merchant-rule-storage"),
+      ),
+      skipHydration: true,
+      onRehydrateStorage: () => (_state, error) =>
+        markAppStoreHydrated("merchant-rule-storage", error),
     }
   )
 );
